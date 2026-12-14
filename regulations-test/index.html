@@ -207,12 +207,13 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
 (function () {
   var app = document.getElementById("app");
   var GUIDES = window.GUIDES, SIGNS = window.SIGNS, HANDS = window.HANDS;
-  var LETTERS = ["A", "B", "C", "D"];
+  var LETTERS = ["A", "B", "C", "D", "E"];
   var MOCK = { mcq: 14, signs: 12, hands: 4 };
   var SIGN_GROUPS = [
     { id: "warning", name: "Danger Warning Signs", blurb: "Red triangles and other signs that warn of a hazard ahead." },
     { id: "regulatory", name: "Regulatory Signs", blurb: "Signs that give orders: stop, give way, no entry, speed limits." },
-    { id: "info", name: "Informative Signs", blurb: "Signs that give information and directions." }
+    { id: "info", name: "Informative Signs", blurb: "Signs that give information and directions." },
+    { id: "lights", name: "Traffic Light Signals", blurb: "What each traffic light means, plus traffic signal and box junction signs." }
   ];
 
   /* ---------- saved progress (this browser only) ---------- */
@@ -229,9 +230,10 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
   function mcqQ(g, m) { return { id: g.id + ":" + m.n, kind: "mcq", q: m.q, o: m.o, a: m.a, label: "Study guide no. " + m.n }; }
   function signQ(i) {
     var s = SIGNS[i], names = [], seen = {}; seen[s.name] = 1;
-    shuffle(SIGNS.filter(function (x) { return x.g === s.g; })).forEach(function (x) { if (!seen[x.name] && names.length < 3) { seen[x.name] = 1; names.push(x.name); } });
+    shuffle(SIGNS.filter(function (x) { return x.g === s.g && x.pool === s.pool; })).forEach(function (x) { if (!seen[x.name] && names.length < 3) { seen[x.name] = 1; names.push(x.name); } });
+    if (names.length < 3) shuffle(SIGNS.filter(function (x) { return x.g === "regulatory"; })).forEach(function (x) { if (!seen[x.name] && names.length < 3) { seen[x.name] = 1; names.push(x.name); } });
     var o = shuffle([s.name].concat(names));
-    return { id: "sign:" + i, kind: "sign", q: "What does this road sign mean?", img: s.img, alt: "Road sign", o: o, a: o.indexOf(s.name), label: SIGN_GROUPS.filter(function (x) { return x.id === s.g; })[0].name };
+    return { id: "sign:" + i, kind: "sign", q: s.q || "What does this road sign mean?", img: s.img, alt: s.g === "lights" ? "Traffic signal" : "Road sign", o: o, a: o.indexOf(s.name), label: SIGN_GROUPS.filter(function (x) { return x.id === s.g; })[0].name };
   }
   function handQ(i) {
     var h = HANDS.signals[i], order = shuffle([0, 1, 2, 3]);
@@ -281,27 +283,27 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
       h += '<button class="guide" type="button" data-guide="' + x.id + '" aria-pressed="' + (x.id === g.id) + '"><b>' + esc(x.name) + '</b><span>' + esc(x.cls) + ' · ' + x.mcq.length + ' questions</span></button>';
     });
     h += '</div>';
-    h += '<div class="stats"><span><b>' + g.mcq.length + '</b>multiple choice</span><span><b>' + SIGNS.length + '</b>road signs</span><span><b>' + HANDS.signals.length +
+    h += '<div class="stats"><span><b>' + g.mcq.length + '</b>multiple choice</span><span><b>' + SIGNS.filter(function (s) { return s.g !== "lights"; }).length + '</b>road signs</span><span><b>' + signIdx("lights").length + '</b>traffic light signals</span><span><b>' + HANDS.signals.length +
       '</b>hand signals</span><span><b>' + countRight(ids) + '</b>answered correctly</span><span><b>' + missed.length + '</b>to review</span></div>';
     var mockN = MOCK.mcq + MOCK.signs + MOCK.hands;
     h += '<div class="big-actions">' +
-      '<button class="btn primary" id="mockBtn" type="button">Take a mock test<small>' + mockN + ' questions: ' + MOCK.mcq + ' multiple choice, ' + MOCK.signs + ' road signs, ' + MOCK.hands + ' hand signals</small></button>' +
+      '<button class="btn primary" id="mockBtn" type="button">Take a mock test<small>' + mockN + ' questions: ' + MOCK.mcq + ' multiple choice, ' + MOCK.signs + ' signs and lights, ' + MOCK.hands + ' hand signals</small></button>' +
       '<button class="btn" id="allBtn" type="button">Practise everything<small>All ' + ids.length + ' questions, signs and signals, shuffled</small></button>' +
       '<button class="btn" id="missBtn" type="button"' + (missed.length ? "" : " disabled") + '>Review my mistakes<small>' + (missed.length ? missed.length + " you got wrong" : "Nothing to review yet") + '</small></button></div>';
     [["mcq", "Multiple choice questions", "The questions and answers from the " + g.cls + " study guide. Options appear in the same order as the guide."],
-     ["signs", "Road signs", "All " + SIGNS.length + " road signs from the study guide."],
+     ["signs", "Road signs & traffic lights", "All " + SIGNS.filter(function (s) { return s.g !== "lights"; }).length + " road signs from the study guide, and the traffic light signals page of the Highway Code."],
      ["hands", "Hand signals", ""]].forEach(function (sec) {
       h += '<h2>' + sec[1] + '</h2>' + (sec[2] ? '<p class="sub">' + esc(sec[2]) + '</p>' : '<p class="sub"></p>') + '<div class="cats">';
       cats.filter(function (c) { return c.group === sec[0]; }).forEach(function (c) {
         var n = c.ids.length, m = countRight(c.ids), best = store.best[c.id];
         h += '<article class="cat"><h3>' + esc(c.name) + '</h3><p>' + esc(c.blurb) + '</p>' +
-          '<div class="meta"><span>' + n + (c.group === "signs" ? " signs" : c.group === "hands" ? " signals" : " questions") + '</span><span>' + (best != null ? "Best " + best + "%" : "Not tried") + '</span></div>' +
+          '<div class="meta"><span>' + n + (c.id === "signs:lights" ? " signals" : c.group === "signs" ? " signs" : c.group === "hands" ? " signals" : " questions") + '</span><span>' + (best != null ? "Best " + best + "%" : "Not tried") + '</span></div>' +
           '<div class="bar" aria-label="' + m + " of " + n + ' answered correctly"><i style="width:' + Math.round(m / n * 100) + '%"></i></div>' +
           '<div class="row"><button class="btn primary" data-quiz="' + c.id + '" type="button">Practise</button><button class="btn" data-study="' + c.id + '" type="button">Study list</button></div></article>';
       });
       h += '</div>';
     });
-    h += '<p class="note">The questions, answers, road signs and hand signals are taken from the TTRegs.com printable study guides. They are for your own study. Your progress is saved in this browser only. ' +
+    h += '<p class="note">The questions, answers, hand signals, road signs and traffic light signals come from the Ministry of Transport (Licensing) Light Motor Vehicle Driver\'s Examination Study Guide and Highway Code, and the TTRegs.com study guides for heavy vehicles and taxis. They are for your own study. Your progress is saved in this browser only. ' +
       '<button class="chip" id="resetBtn" type="button">Reset progress</button></p>';
     app.innerHTML = h;
 
@@ -352,7 +354,7 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
     }
     h += '<div class="qnav"><button class="btn" id="prevBtn" type="button"' + (state.i === 0 ? " disabled" : "") + '>← Previous</button>' +
       '<button class="btn primary" id="nextBtn" type="button"' + (answered ? "" : " disabled") + '>' + (state.i === n - 1 ? "See results" : "Next question →") + '</button></div>';
-    h += '</section><p class="hint">Tip: press 1–4 (or A–D) to answer and Enter for the next question.</p>';
+    h += '</section><p class="hint">Tip: press 1–5 (or A–E) to answer and Enter for the next question.</p>';
     app.innerHTML = h;
     app.querySelectorAll(".opt").forEach(function (b) { b.onclick = function () { choose(+b.dataset.k); }; });
     document.getElementById("prevBtn").onclick = function () { if (state.i > 0) { state.i--; renderQ(); } };
@@ -427,7 +429,7 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
     state = null;
     var cats = categories(), c = cats.filter(function (x) { return x.id === catId; })[0] || cats[0];
     var h = '<div class="quiz-top"><span class="label">Study list</span><button class="btn" id="back" type="button">← Categories</button></div>';
-    h += '<h2>' + esc(c.name) + '</h2><p class="sub">' + (c.group === "mcq" ? "The correct answer to each question is marked in green, as in the study guide." : c.group === "signs" ? "Learn the name of each sign." : "Learn how each signal is given.") + '</p>';
+    h += '<h2>' + esc(c.name) + '</h2><p class="sub">' + (c.group === "mcq" ? "The correct answer to each question is marked in green, as in the study guide." : c.id === "signs:lights" ? "Learn what each signal means." : c.group === "signs" ? "Learn the name of each sign." : "Learn how each signal is given.") + '</p>';
     h += '<div class="filter">';
     cats.forEach(function (x) { h += '<button class="chip" type="button" data-cat="' + x.id + '" aria-pressed="' + (x.id === c.id) + '">' + esc(x.name) + '</button>'; });
     h += '</div>';
@@ -462,8 +464,8 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
   document.addEventListener("keydown", function (e) {
     if (!state || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!app.querySelector(".opts")) return;
-    var k = e.key.toUpperCase(), idx = "1234".indexOf(k);
-    if (idx < 0) idx = "ABCD".indexOf(k);
+    var k = e.key.toUpperCase(), idx = "12345".indexOf(k);
+    if (idx < 0) idx = "ABCDE".indexOf(k);
     if (idx >= 0 && k.length === 1) {
       var btns = app.querySelectorAll(".opt"); if (btns[idx] && !btns[idx].disabled) btns[idx].click();
     } else if (e.key === "Enter" && state.answers[state.i] != null && e.target.tagName !== "BUTTON") { next(); }
