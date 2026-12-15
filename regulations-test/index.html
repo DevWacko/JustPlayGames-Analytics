@@ -227,7 +227,17 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
 
   /* ---------- question builders ---------- */
   // Every question: { id, kind, q, img?, o:[...], a:index of correct, tip?, label }
-  function mcqQ(g, m) { return { id: g.id + ":" + m.n, kind: "mcq", q: m.q, o: m.o, a: m.a, label: "Study guide no. " + m.n }; }
+  // Answer choices are shuffled every time. Choices such as "All of the above" stay last, and a question
+  // whose choices name other choices by letter ("Both (a) and (b)") keeps the study guide's order.
+  var NAMES_LETTER = /\((?:a|b|c|d)\)|'(?:a|b|c|d)'/i, PINNED = /\b(?:all|none|any)\b.*\babove\b/i;
+  function mcqQ(g, m) {
+    var order = m.o.map(function (_, k) { return k; });
+    if (!m.o.some(function (o) { return NAMES_LETTER.test(o); })) {
+      var free = order.filter(function (k) { return !PINNED.test(m.o[k]); }), pinned = order.filter(function (k) { return PINNED.test(m.o[k]); });
+      order = shuffle(free).concat(pinned);
+    }
+    return { id: g.id + ":" + m.n, kind: "mcq", q: m.q, o: order.map(function (k) { return m.o[k]; }), a: order.indexOf(m.a), label: "Study guide no. " + m.n };
+  }
   function signQ(i) {
     var s = SIGNS[i], names = [], seen = {}; seen[s.name] = 1;
     shuffle(SIGNS.filter(function (x) { return x.g === s.g && x.pool === s.pool; })).forEach(function (x) { if (!seen[x.name] && names.length < 3) { seen[x.name] = 1; names.push(x.name); } });
@@ -245,12 +255,12 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
   /* ---------- categories for the chosen study guide ---------- */
   function categories() {
     var g = guide(), n = g.mcq.length, parts = Math.round(n / 21), size = Math.ceil(n / parts), cats = [];
-    cats.push({ id: g.id + ":mcq", group: "mcq", name: "All " + n + " questions", blurb: "Every multiple choice question in the study guide, in order.",
-      ids: g.mcq.map(function (m) { return g.id + ":" + m.n; }), build: function () { return g.mcq.map(function (m) { return mcqQ(g, m); }); } });
+    cats.push({ id: g.id + ":mcq", group: "mcq", name: "All " + n + " questions", blurb: "Every multiple choice question in the study guide.", ms: g.mcq,
+      ids: g.mcq.map(function (m) { return g.id + ":" + m.n; }), build: function () { return shuffle(g.mcq).map(function (m) { return mcqQ(g, m); }); } });
     for (var p = 0; p < parts; p++) (function (p) {
       var slice = g.mcq.slice(p * size, (p + 1) * size);
-      cats.push({ id: g.id + ":mcq" + (p + 1), group: "mcq", name: "Questions " + slice[0].n + "–" + slice[slice.length - 1].n, blurb: "A shorter set, so you can learn the guide a part at a time.",
-        ids: slice.map(function (m) { return g.id + ":" + m.n; }), build: function () { return slice.map(function (m) { return mcqQ(g, m); }); } });
+      cats.push({ id: g.id + ":mcq" + (p + 1), group: "mcq", name: "Questions " + slice[0].n + "–" + slice[slice.length - 1].n, blurb: "A shorter set, so you can learn the guide a part at a time.", ms: slice,
+        ids: slice.map(function (m) { return g.id + ":" + m.n; }), build: function () { return shuffle(slice).map(function (m) { return mcqQ(g, m); }); } });
     })(p);
     SIGN_GROUPS.forEach(function (sg) {
       var idx = signIdx(sg.id);
@@ -290,7 +300,7 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
       '<button class="btn primary" id="mockBtn" type="button">Take a mock test<small>' + mockN + ' questions: ' + MOCK.mcq + ' multiple choice, ' + MOCK.signs + ' signs and lights, ' + MOCK.hands + ' hand signals</small></button>' +
       '<button class="btn" id="allBtn" type="button">Practise everything<small>All ' + ids.length + ' questions, signs and signals, shuffled</small></button>' +
       '<button class="btn" id="missBtn" type="button"' + (missed.length ? "" : " disabled") + '>Review my mistakes<small>' + (missed.length ? missed.length + " you got wrong" : "Nothing to review yet") + '</small></button></div>';
-    [["mcq", "Multiple choice questions", "The questions and answers from the " + g.cls + " study guide. Options appear in the same order as the guide."],
+    [["mcq", "Multiple choice questions", "The questions and answers from the " + g.cls + " study guide. The questions and their answer choices are shuffled every time you start."],
      ["signs", "Road signs & traffic lights", "All " + SIGNS.filter(function (s) { return s.g !== "lights"; }).length + " road signs from the study guide, and the traffic light signals page of the Highway Code."],
      ["hands", "Hand signals", ""]].forEach(function (sec) {
       h += '<h2>' + sec[1] + '</h2>' + (sec[2] ? '<p class="sub">' + esc(sec[2]) + '</p>' : '<p class="sub"></p>') + '<div class="cats">';
@@ -311,7 +321,7 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
     document.getElementById("mockBtn").onclick = function () {
       var list = shuffle(g.mcq).slice(0, MOCK.mcq).map(function (m) { return mcqQ(g, m); })
         .concat(shuffle(range(SIGNS.length)).slice(0, MOCK.signs).map(signQ), shuffle(range(HANDS.signals.length)).slice(0, MOCK.hands).map(handQ));
-      start("mock", list, "Mock test");
+      start("mock", shuffle(list), "Mock test");
     };
     document.getElementById("allBtn").onclick = function () { start("all", shuffle(ids.map(buildById)), "Practise everything"); };
     document.getElementById("missBtn").onclick = function () { if (missed.length) start("missed", shuffle(missed.map(buildById)), "Review my mistakes"); };
@@ -415,9 +425,9 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
     }
     app.innerHTML = h;
     var prev = state;
-    function rebuild(list) { return list.map(function (q) { return q.kind === "mcq" ? q : buildById(q.id); }); }
+    function rebuild(list) { return list.map(function (q) { return buildById(q.id); }); }
     if (wrongs.length) document.getElementById("retryWrong").onclick = function () { start("retry", shuffle(rebuild(wrongs.map(function (w) { return w.q; }))), prev.title.replace(/ · retry$/, "") + " · retry"); };
-    document.getElementById("again").onclick = function () { start(prev.kind, prev.kind.indexOf(":mcq") > 0 ? prev.items : shuffle(rebuild(prev.items)), prev.title); };
+    document.getElementById("again").onclick = function () { start(prev.kind, shuffle(rebuild(prev.items)), prev.title); };
     document.getElementById("home2").onclick = home;
     var pmSel = document.getElementById("passMark");
     if (pmSel) pmSel.onchange = function () { store.passMark = +pmSel.value; save(); results(); };
@@ -435,8 +445,8 @@ h2 { font-family: var(--display); font-weight: 700; font-size: 28px; margin: 0 0
     h += '</div>';
     if (c.group === "mcq") {
       h += '<div class="study">';
-      c.build().forEach(function (q) {
-        h += '<div class="ritem"><div class="body"><div class="q">' + q.id.split(":")[1] + '. ' + esc(q.q) + '</div><ol class="sopts">';
+      c.ms.forEach(function (q) {
+        h += '<div class="ritem"><div class="body"><div class="q">' + q.n + '. ' + esc(q.q) + '</div><ol class="sopts">';
         q.o.forEach(function (o, k) { h += '<li' + (k === q.a ? ' class="ok"' : "") + '>' + esc(o) + (k === q.a ? ' <span class="tick">✓ correct</span>' : "") + '</li>'; });
         h += '</ol></div></div>';
       });

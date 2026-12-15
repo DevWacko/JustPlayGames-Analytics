@@ -18,6 +18,9 @@ A static website for practising the Trinidad and Tobago driver's regulations
 ## Features
 
 - Pick your test type, then practise by category or study the answers first.
+- Questions and answer choices are shuffled every time you start a quiz, mock test or retry
+  ("All of the above" stays last; questions whose choices refer to other choices by letter keep
+  the booklet order). The study lists stay in booklet order.
 - Each answer is marked right or wrong straight away, with the correct one shown.
 - Mock test: 14 multiple choice, 12 road signs or traffic light signals, and 4 hand signals.
 - Results show a pass/fail verdict against an adjustable pass mark (80% by default,
